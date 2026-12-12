@@ -119,11 +119,12 @@ export const forgotPassword = async (req, res) => {
         }
 
         const resetToken = crypto.randomBytes(32).toString("hex");
-        user.resetPasswordToken = resetToken;
-        user.resetPasswordExpires = Date.now() + 3600;
+        user.resetPasswordToken = crypto.createHash("sha256").update(resetToken).digest("hex");
+        user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000);
         await user.save();
 
-        const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${resetToken}`;
+        const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
+        const resetLink = `${frontendUrl}/reset-password?token=${encodeURIComponent(resetToken)}`;
 
         await sendEmail({
             to: user.email,
@@ -144,6 +145,46 @@ export const forgotPassword = async (req, res) => {
 
     } catch (error) {
         res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+export const resetPassword = async (req, res) => {
+    try {
+        const { token, password } = req.body;
+        if (typeof token !== "string" || !token || typeof password !== "string" || password.length < 6) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "A reset token and a password of at least 6 characters are required"
+            });
+        }
+
+        const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
+        const user = await User.findOne({
+            resetPasswordToken: hashedToken,
+            resetPasswordExpires: { $gt: new Date() }
+        });
+
+        if (!user) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "This password reset link is invalid or has expired"
+            });
+        }
+
+        user.password = await bcrypt.hash(password, 10);
+        user.resetPasswordToken = undefined;
+        user.resetPasswordExpires = undefined;
+        await user.save();
+
+        return res.status(StatusCodes.OK).json({
+            success: true,
+            message: "Password reset successfully. You can now log in."
+        });
+    } catch (error) {
+        return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
             success: false,
             message: error.message
         });

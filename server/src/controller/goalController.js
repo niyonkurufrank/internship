@@ -2,6 +2,44 @@ import { StatusCodes } from "http-status-codes";
 import Goal from "../model/Goal.js";
 import Deposit from "../model/Deposit.js";
 
+const validateDeadline = (value) => {
+    if (typeof value !== "string" || !value.trim()) {
+        return { error: "Please provide a valid deadline" };
+    }
+
+    const parsedDate = new Date(value);
+    if (
+        Number.isNaN(parsedDate.getTime()) ||
+        (/^\d{4}-\d{2}-\d{2}$/.test(value) && parsedDate.toISOString().slice(0, 10) !== value)
+    ) {
+        return { error: "Please provide a valid deadline" };
+    }
+
+    const deadline = new Date(Date.UTC(
+        parsedDate.getUTCFullYear(),
+        parsedDate.getUTCMonth(),
+        parsedDate.getUTCDate()
+    ));
+    const today = new Date();
+    const todayStart = new Date(Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate()
+    ));
+    const latestAllowed = new Date(todayStart);
+    latestAllowed.setUTCFullYear(latestAllowed.getUTCFullYear() + 6);
+
+    if (deadline < todayStart) {
+        return { error: "Deadline cannot be in the past" };
+    }
+
+    if (deadline > latestAllowed) {
+        return { error: "Deadline cannot be more than 6 years in the future" };
+    }
+
+    return { date: deadline };
+};
+
 export const createGoal = async (req, res) => {
     try {
         const { name, targetAmount, deadline } = req.body;
@@ -13,11 +51,19 @@ export const createGoal = async (req, res) => {
             });
         }
 
+        const deadlineValidation = validateDeadline(deadline);
+        if (deadlineValidation.error) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: deadlineValidation.error
+            });
+        }
+
         const goal = await Goal.create({
             user: req.user._id,
             name,
             targetAmount,
-            deadline
+            deadline: deadlineValidation.date
         });
 
         res.status(StatusCodes.CREATED).json({
@@ -94,9 +140,17 @@ export const updateGoal = async (req, res) => {
     try {
         const { name, targetAmount, deadline } = req.body;
 
+        const deadlineValidation = validateDeadline(deadline);
+        if (deadlineValidation.error) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: deadlineValidation.error
+            });
+        }
+
         const goal = await Goal.findOneAndUpdate(
             { _id: req.params.id, user: req.user._id },
-            { name, targetAmount, deadline },
+            { name, targetAmount, deadline: deadlineValidation.date },
             { new: true, runValidators: true }
         );
 
