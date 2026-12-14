@@ -6,8 +6,9 @@ export const addDeposit = async (req, res) => {
     try {
         const { amount, note } = req.body;
         const goalId = req.params.id;
+        const depositAmount = Number(amount);
 
-        if (!amount || amount <= 0) {
+        if (!Number.isFinite(depositAmount) || depositAmount < 1) {
             return res.status(StatusCodes.BAD_REQUEST).json({
                 success: false,
                 message: "Please provide a valid amount"
@@ -26,26 +27,101 @@ export const addDeposit = async (req, res) => {
             });
         }
 
-        const deposit = await Deposit.create({
-            user: req.user._id,
-            goal: goalId,
-            amount,
-            note: note || ""
-        });
-
-        goal.currentAmount += amount;
-
-        if (goal.currentAmount >= goal.targetAmount) {
-            goal.status = "completed";
+        if (goal.status === "completed" || goal.currentAmount >= goal.targetAmount) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "This goal is already completed"
+            });
         }
 
-        await goal.save();
+        if (depositAmount > goal.targetAmount - goal.currentAmount) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Deposit amount exceeds the remaining goal amount"
+            });
+        }
+
+        const updatedGoal = await Goal.findOneAndUpdate(
+            {
+                _id: goalId,
+                user: req.user._id,
+                status: "active",
+                $expr: {
+                    $lte: [
+                        { $add: [{ $ifNull: ["$currentAmount", 0] }, depositAmount] },
+                        "$targetAmount"
+                    ]
+                }
+            },
+            [{
+                $set: {
+                    currentAmount: {
+                        $add: [{ $ifNull: ["$currentAmount", 0] }, depositAmount]
+                    },
+                    status: {
+                        $cond: [
+                            {
+                                $gte: [
+                                    { $add: [{ $ifNull: ["$currentAmount", 0] }, depositAmount] },
+                                    "$targetAmount"
+                                ]
+                            },
+                            "completed",
+                            "active"
+                        ]
+                    }
+                }
+            }],
+            { new: true, updatePipeline: true }
+        );
+
+        if (!updatedGoal) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Deposit amount exceeds the remaining goal amount or the goal is already completed"
+            });
+        }
+
+        let deposit;
+        try {
+            deposit = await Deposit.create({
+                user: req.user._id,
+                goal: goalId,
+                amount: depositAmount,
+                note: note || ""
+            });
+        } catch (error) {
+            await Goal.updateOne(
+                { _id: goalId, user: req.user._id },
+                [{
+                    $set: {
+                        currentAmount: {
+                            $subtract: [{ $ifNull: ["$currentAmount", 0] }, depositAmount]
+                        },
+                        status: {
+                            $cond: [
+                                {
+                                    $gte: [
+                                        { $subtract: [{ $ifNull: ["$currentAmount", 0] }, depositAmount] },
+                                        "$targetAmount"
+                                    ]
+                                },
+                                "completed",
+                                "active"
+                            ]
+                        }
+                    }
+                }],
+                { updatePipeline: true }
+            );
+            throw error;
+        }
 
         res.status(StatusCodes.CREATED).json({
             success: true,
             message: "Deposit added successfully",
             deposit,
-            goal
+            goal: updatedGoal
         });
 
     } catch (error) {
@@ -60,7 +136,6 @@ export const getDepositsByGoal = async (req, res) => {
     try {
         const goalId = req.params.id;
 
-        // Reba niba goal ari iyawe
         const goal = await Goal.findOne({
             _id: goalId,
             user: req.user._id
@@ -76,7 +151,7 @@ export const getDepositsByGoal = async (req, res) => {
         const deposits = await Deposit.find({
             goal: goalId,
             user: req.user._id
-        }).sort({ createdAt: -1 });
+        }).sort({ date: -1 });
 
         res.status(StatusCodes.OK).json({
             success: true,
@@ -84,6 +159,25 @@ export const getDepositsByGoal = async (req, res) => {
             deposits
         });
 
+    } catch (error) {
+        res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+export const getAllDeposits = async (req, res) => {
+    try {
+        const deposits = await Deposit.find({
+            user: req.user._id
+        }).sort({ date: -1 });
+
+        res.status(StatusCodes.OK).json({
+            success: true,
+            count: deposits.length,
+            deposits
+        });
     } catch (error) {
         res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
             success: false,

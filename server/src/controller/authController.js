@@ -15,14 +15,16 @@ const createToken = (userId) => {
 export const signup = async (req, res) => {
     try {
         const { name, email, password } = req.body;
-        if (!name || !email || !password) {
+        const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+
+        if (typeof name !== "string" || !name.trim() || !normalizedEmail || typeof password !== "string" || password.length < 6) {
             return res.status(StatusCodes.BAD_REQUEST).json({
                 success: false,
-                message: "Please provide name, email and password"
+                message: "Please provide a name, valid email and a password of at least 6 characters"
             });
         }
 
-        const existingUser = await User.findOne({ email });
+        const existingUser = await User.findOne({ email: normalizedEmail });
         if (existingUser) {
             return res.status(StatusCodes.BAD_REQUEST).json({
                 success: false,
@@ -33,8 +35,8 @@ export const signup = async (req, res) => {
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const user = await User.create({
-            name,
-            email,
+            name: name.trim(),
+            email: normalizedEmail,
             password: hashedPassword
         });
 
@@ -62,15 +64,16 @@ export const signup = async (req, res) => {
 export const login = async (req, res) => {
     try {
         const { email, password } = req.body;
+        const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
 
-        if (!email || !password) {
+        if (!normalizedEmail || typeof password !== "string" || !password) {
             return res.status(StatusCodes.BAD_REQUEST).json({
                 success: false,
                 message: "Please provide email and password"
             });
         }
 
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email: normalizedEmail });
         if (!user) {
             return res.status(StatusCodes.UNAUTHORIZED).json({
                 success: false,
@@ -110,7 +113,16 @@ export const login = async (req, res) => {
 export const forgotPassword = async (req, res) => {
     try {
         const { email } = req.body;
-        const user = await User.findOne({ email });
+        const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+
+        if (!normalizedEmail) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Please provide a valid email"
+            });
+        }
+
+        const user = await User.findOne({ email: normalizedEmail });
         if (!user) {
             return res.status(StatusCodes.NOT_FOUND).json({
                 success: false,

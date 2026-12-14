@@ -14,11 +14,9 @@ function Login() {
 
         try {
             const res = await api.post("/auth/login", { email, password });
-
             if (res.data.success) {
                 localStorage.setItem("token", res.data.token);
                 localStorage.setItem("user", JSON.stringify(res.data.user));
-
                 navigate("/dashboard");
             }
         } catch (error) {
@@ -27,38 +25,42 @@ function Login() {
     };
 
     return (
-        <div style={{ maxWidth: "400px", margin: "50px auto", textAlign: "center" }}>
-            <h1>Saving Tracker</h1>
-            <p>Save your money, achieve your goals!</p>
+        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
+            <div className="card" style={{ width: "100%", maxWidth: "440px", padding: "32px" }}>
+                <h1 style={{ textAlign: "center" }}>Saving Tracker</h1>
+                <p style={{ textAlign: "center", marginBottom: "10px" }}>Save money and reach your goals.</p>
 
-            <h2>Login</h2>
+                <form onSubmit={handleLogin}>
+                    <label htmlFor="login-email">Email</label>
+                    <input
+                        id="login-email"
+                        type="email"
+                        placeholder="Enter your email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                    />
+                    <label htmlFor="login-password">Password</label>
+                    <input
+                        id="login-password"
+                        type="password"
+                        placeholder="Enter your password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                    />
+                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "10px" }}>
+                        <Link to="/forgot-password">Forgot password?</Link>
+                    </div>
+                    <button type="submit" style={{ width: "100%", marginTop: "20px" }}>Login</button>
+                </form>
 
-            <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                <input
-                    type="email"
-                    placeholder="Email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                />
-                <input
-                    type="password"
-                    placeholder="Password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                />
-                <button type="submit">Login</button>
-            </form>
+                {message && <p style={{ color: "#F87171", textAlign: "center", marginTop: "12px" }}>{message}</p>}
 
-            {message && <p style={{ color: "red" }}>{message}</p>}
-
-            <p>
-                <Link to="/forgot-password">Forgot password?</Link>
-            </p>
-            <p>
-                you don't have an account? <Link to="/signup">Sign Up</Link>
-            </p>
+                <p style={{ textAlign: "center", marginTop: "18px" }}>
+                    No account? <Link to="/signup">Sign Up</Link>
+                </p>
+            </div>
         </div>
     );
 }

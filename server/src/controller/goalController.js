@@ -2,6 +2,8 @@ import { StatusCodes } from "http-status-codes";
 import Goal from "../model/Goal.js";
 import Deposit from "../model/Deposit.js";
 
+const GOAL_CATEGORIES = ["Education", "Traveling", "Emergency", "Equipment", "Other"];
+
 const validateDeadline = (value) => {
     if (typeof value !== "string" || !value.trim()) {
         return { error: "Please provide a valid deadline" };
@@ -42,12 +44,34 @@ const validateDeadline = (value) => {
 
 export const createGoal = async (req, res) => {
     try {
-        const { name, targetAmount, deadline } = req.body;
+        const { name, targetAmount, deadline, category = "Other" } = req.body;
+        const numericTarget = Number(targetAmount);
 
-        if (!name || !targetAmount || !deadline) {
+        if (typeof name !== "string" || !name.trim()) {
             return res.status(StatusCodes.BAD_REQUEST).json({
                 success: false,
-                message: "Please provide name, targetAmount and deadline"
+                message: "Goal name is required"
+            });
+        }
+
+        if (!Number.isFinite(numericTarget) || numericTarget < 1) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Target amount must be at least 1"
+            });
+        }
+
+        if (!deadline) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Deadline is required"
+            });
+        }
+
+        if (!GOAL_CATEGORIES.includes(category)) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Please provide a valid goal category"
             });
         }
 
@@ -61,8 +85,9 @@ export const createGoal = async (req, res) => {
 
         const goal = await Goal.create({
             user: req.user._id,
-            name,
-            targetAmount,
+            name: name.trim(),
+            category,
+            targetAmount: numericTarget,
             deadline: deadlineValidation.date
         });
 
@@ -89,7 +114,7 @@ export const getGoals = async (req, res) => {
             filter.status = status;
         }
 
-        let sort = { createdAt: -1 };
+        let sort = { date: -1 };
         if (sortBy === "deadline") sort = { deadline: 1 };
         if (sortBy === "progress") sort = { currentAmount: -1 };
 
@@ -138,7 +163,15 @@ export const getGoalById = async (req, res) => {
 
 export const updateGoal = async (req, res) => {
     try {
-        const { name, targetAmount, deadline } = req.body;
+        const { name, targetAmount, deadline, category } = req.body;
+        const numericTarget = Number(targetAmount);
+
+        if (typeof name !== "string" || !name.trim() || !Number.isFinite(numericTarget) || numericTarget < 1) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Please provide a valid name and target amount"
+            });
+        }
 
         const deadlineValidation = validateDeadline(deadline);
         if (deadlineValidation.error) {
@@ -148,22 +181,74 @@ export const updateGoal = async (req, res) => {
             });
         }
 
-        const goal = await Goal.findOneAndUpdate(
-            { _id: req.params.id, user: req.user._id },
-            { name, targetAmount, deadline: deadlineValidation.date },
-            { new: true, runValidators: true }
-        );
+        const existingGoal = await Goal.findOne({
+            _id: req.params.id,
+            user: req.user._id
+        });
 
-        if (!goal) {
+        if (!existingGoal) {
             return res.status(StatusCodes.NOT_FOUND).json({
                 success: false,
                 message: "Goal not found"
             });
         }
 
-        if (goal.currentAmount >= goal.targetAmount) {
-            goal.status = "completed";
-            await goal.save();
+        const updatedCategory = category === undefined
+            ? existingGoal.category || "Other"
+            : category;
+
+        if (!GOAL_CATEGORIES.includes(updatedCategory)) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Please provide a valid goal category"
+            });
+        }
+
+        if (numericTarget < existingGoal.currentAmount) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Target amount cannot be less than the amount already saved"
+            });
+        }
+
+        if (existingGoal.status === "completed" && numericTarget !== existingGoal.targetAmount) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "A completed goal cannot be reopened by changing its target amount"
+            });
+        }
+
+        const goal = await Goal.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                user: req.user._id,
+                $expr: {
+                    $lte: [{ $ifNull: ["$currentAmount", 0] }, numericTarget]
+                }
+            },
+            [{
+                $set: {
+                    name: name.trim(),
+                    category: updatedCategory,
+                    targetAmount: numericTarget,
+                    deadline: deadlineValidation.date,
+                    status: {
+                        $cond: [
+                            { $gte: [{ $ifNull: ["$currentAmount", 0] }, numericTarget] },
+                            "completed",
+                            "active"
+                        ]
+                    }
+                }
+            }],
+            { new: true, updatePipeline: true }
+        );
+
+        if (!goal) {
+            return res.status(StatusCodes.BAD_REQUEST).json({
+                success: false,
+                message: "Target amount cannot be less than the amount already saved"
+            });
         }
 
         res.status(StatusCodes.OK).json({

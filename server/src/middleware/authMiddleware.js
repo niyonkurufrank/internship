@@ -30,9 +30,9 @@ const verifyAccessToken = (passRole = ["user", "admin"]) => {
 
             const user = await User.findById(decoded.userId ?? decoded.id);
             if (!user) {
-                return res.status(StatusCodes.NOT_FOUND).json({
+                return res.status(StatusCodes.UNAUTHORIZED).json({
                     success: false,
-                    message: "User not found"
+                    message: "Invalid or expired token"
                 });
             }
 
@@ -49,12 +49,17 @@ const verifyAccessToken = (passRole = ["user", "admin"]) => {
 
             return next();
         } catch (error) {
-            console.log(error);
+            if (["JsonWebTokenError", "TokenExpiredError", "NotBeforeError"].includes(error.name)) {
+                return res.status(StatusCodes.UNAUTHORIZED).json({
+                    success: false,
+                    message: "Invalid or expired token"
+                });
+            }
+
             return res.status(StatusCodes.INTERNAL_SERVER_ERROR).json({
                 success: false,
-                message: "Invalid or expired token",
-                error: error.message
-            })
+                message: error.message
+            });
         }
     }
 }

@@ -22,27 +22,23 @@ function ForgotPassword() {
     };
 
     return (
-        <div style={{ maxWidth: "400px", margin: "50px auto", textAlign: "center" }}>
-            <h1>Saving Tracker</h1>
-            <h2>Forgot Password</h2>
-            <p>Enter your email. We will send you a reset link.</p>
+        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: "20px" }}>
+            <div className="card" style={{ width: "100%", maxWidth: "440px", padding: "32px" }}>
+                <h1 style={{ textAlign: "center" }}>Forgot Password</h1>
+                <p style={{ textAlign: "center", marginBottom: "20px" }}>Enter your email. We will send you a reset link.</p>
 
-            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                <input
-                    type="email"
-                    placeholder="Email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                />
-                <button type="submit">Send Reset Link</button>
-            </form>
+                <form onSubmit={handleSubmit}>
+                    <label htmlFor="forgot-email">Email</label>
+                    <input id="forgot-email" type="email" placeholder="Enter your email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                    <button type="submit" style={{ width: "100%", marginTop: "20px" }}>Send Reset Link</button>
+                </form>
 
-            {message && <p style={{ color: isError ? "red" : "green" }}>{message}</p>}
+                {message && <p style={{ color: isError ? "#F87171" : "#4ADE80", textAlign: "center", marginTop: "12px" }}>{message}</p>}
 
-            <p>
-                <Link to="/login">Back to Login</Link>
-            </p>
+                <p style={{ textAlign: "center", marginTop: "18px" }}>
+                    <Link to="/login">Back to Login</Link>
+                </p>
+            </div>
         </div>
     );
 }

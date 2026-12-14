@@ -11,6 +11,11 @@ const goalSchema = new mongoose.Schema({
         required: [true, "Goal name is required"],
         trim: true
     },
+    category: {
+        type: String,
+        enum: ["Education", "Traveling", "Emergency", "Equipment", "Other"],
+        default: "Other"
+    },
     targetAmount: {
         type: Number,
         required: [true, "Target amount is required"],

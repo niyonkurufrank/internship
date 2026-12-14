@@ -23,14 +23,14 @@ export const getDashboard = async (req, res) => {
             {
                 $match: {
                     user: req.user._id,
-                    createdAt: { $gte: sixMonthsAgo }
+                    date: { $gte: sixMonthsAgo }
                 }
             },
             {
                 $group: {
                     _id: {
-                        year: { $year: "$createdAt" },
-                        month: { $month: "$createdAt" }
+                        year: { $year: "$date" },
+                        month: { $month: "$date" }
                     },
                     total: { $sum: "$amount" }
                 }
@@ -39,7 +39,7 @@ export const getDashboard = async (req, res) => {
         ]);
 
         const recentGoals = await Goal.find({ user: userId })
-            .sort({ createdAt: -1 })
+            .sort({ date: -1 })
             .limit(5);
 
         res.status(StatusCodes.OK).json({
