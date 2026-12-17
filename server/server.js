@@ -25,7 +25,7 @@ app.use("/api/v1", router);
 app.get("/health", (req, res) => {
     res.status(StatusCodes.OK).json({
         success: true,
-        message: "Postgresql database connected successfully",
+        message: "Database connected successfully",
     });
 });
 
